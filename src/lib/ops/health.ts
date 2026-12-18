@@ -389,7 +389,9 @@ async function operationalReadiness(): Promise<HealthCheckResult[]> {
       )`),
     timed(() => db.$queryRaw<Array<{ fresh: boolean }>>`
       SELECT EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id = 'db-backups'
-        AND created_at > now() - interval '36 hours' AND name NOT LIKE '%emptyFolderPlaceholder') AS fresh`),
+        AND updated_at > now() - interval '36 hours' AND name LIKE 'daily-v1/utc-%.jsonl.gz.enc')
+        AND EXISTS (SELECT 1 FROM "JobRun" WHERE "jobName"='daily-backup' AND status='success'
+          AND "finishedAt" > now() - interval '36 hours') AS fresh`),
     timed(() => db.jobRun.findMany({
       where: { jobName: { in: ['ops-sync', 'subscription-reconcile'] }, status: 'success',
         trigger: 'scheduled', finishedAt: { gte: new Date(Date.now() - 36 * 3600000) } },
@@ -409,7 +411,7 @@ async function operationalReadiness(): Promise<HealthCheckResult[]> {
     check('profile_links', 'Active school profiles', missing === undefined ? undefined : missing === 0,
       profiles.ms, `${missing} active non-demo accounts missing a matching teacher or student profile.`),
     check('backup_age', 'Logical backup freshness', fresh, backup.ms,
-      fresh ? 'Recent backup object found. Restore integrity requires a separate test.' : 'No new db-backups object within 36 hours. Check backup scheduling and managed snapshots.'),
+      fresh ? 'Encrypted snapshot uploaded and verified. Restore integrity requires a separate test.' : 'No verified daily backup within 36 hours. Check backup scheduling and managed snapshots.'),
     check('daily_jobs', 'Daily maintenance', jobs.ok ? late.length === 0 : undefined, jobs.ms,
       late.length ? `No scheduled success in 36 hours for ${late.join(', ')}.` : 'Both scheduled jobs completed within 36 hours.'),
   ]

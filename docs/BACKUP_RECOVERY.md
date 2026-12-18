@@ -7,13 +7,23 @@
 
 Owner: SRE (Task 8A-OPS). Status: **backup + TESTED restore delivered and run against the live integration DB** (Supabase PG 17.11, Supavisor session pooler). `package.json` is frozen for another wave — the commands below are plain `bun` invocations, not npm scripts.
 
-## What exists (and what does NOT)
+## Scheduled encrypted snapshots
+
+The platform job uses the private db-backups bucket in the same Supabase project. Keep SCHOLARIO_BACKUP_KEY in the production platform environment and escrow a copy in an owner-controlled password manager. Losing the key makes the snapshots unreadable. Keep prior keys through rotation. Credentials must never enter chat, Git or logs.
+
+The daily-v1 prefix has seven UTC weekday slots. A verified snapshot uses AES-256-GCM with a fresh nonce and the SCHDB01 format. Limits are 96 MiB of JSONL and 16 MiB per encrypted slot. The manual dump is separate. An upload is followed by download, authenticated decryption and comparison. Check daily-backup status in JobRun. The application reports stale snapshots after 36 hours.
+
+To restore on an isolated machine, download the desired private object, supply SCHOLARIO_BACKUP_KEY via the environment, run `bun scripts/decrypt-daily-backup.ts input.enc /secure/restore.jsonl.gz`, then run `bun scripts/db-restore-verify.ts /secure/restore.jsonl.gz` against a separate nonproduction database with matching migrations. Keep plaintext out of the repo. Validate application data and sequence counters before any recovery cutover.
+
+This is a snapshot of public application rows. Schema history, sequences, uploaded media, infrastructure settings and managed auth data require separate recovery. A full project loss can take out the bucket too.
+
+## Recovery layers
 
 | Layer | What | Status |
 |---|---|---|
 | App-level logical dump | `scripts/db-backup.ts` → `backups/scholario-<ts>.jsonl.gz` | ✅ delivered, run today |
 | Tested restore | `scripts/db-restore-verify.ts` (scratch-schema restore test + `--into public` disaster mode) | ✅ delivered, 3 green runs today |
-| Scheduled/automated backups | none (no cron, no CI job) | ❌ not in scope this wave |
+| Scheduled logical snapshots | Vercel platform cron, 02:00 UTC daily | Check daily-backup in JobRun and the private bucket |
 | Supabase platform backups (daily snapshots) / PITR | plan-tier platform features | ⚠️ **not provisioned or verified by this repo — check the Supabase dashboard for the actual plan; nothing here guarantees them** |
 
 This is a **logical, on-demand dump**, not a physical base backup. It is the honest floor: a verified restore path that anyone can run in minutes.
@@ -101,14 +111,14 @@ RESTORE VERIFY PASSED — every backed-up row round-tripped; parity exact; scrat
 
 ## RPO / RTO (honest statements)
 
-- **RPO: unbounded by default.** The backup is operator-triggered; data written after the last `db-backup.ts` run is lost in a disaster. No schedule exists in this repo (no cron/CI; `package.json` frozen). Recommended cadence until automation exists: run after every seeded corpus change and at least daily in any environment that holds data you care about.
+- Target RPO for application rows is 24 hours when the scheduled job succeeds. Check the timestamp of the latest verified object.
 - **Supabase platform backups / PITR are plan-tier features** (daily snapshots, point-in-time recovery on paid tiers). **This repo does not provision, configure, or verify them — do not assume they exist; confirm on the Supabase dashboard for this project.** Supavisor/session-mode networking constraints from this sandbox (direct `:5432` refused) do not affect platform-side backups.
 - **RTO: minutes, dominated by humans + provisioning, not data.** Measured data path today: full tested-restore cycle (DDL + load + verify + drop) **40–44 s** for 9,171 rows; the load phase alone was **16.1 s (~570 rows/s** over a ~137 ms-RTT pooler link, one session). A real disaster restore adds project provisioning (platform, minutes) and `prisma migrate deploy` (seconds). Load time grows ~linearly with rows: at the perf probe's synthetic 5,000-student scale the same batching inserted 150k attendance rows in well under a minute — expect minutes, not hours, at realistic school sizes (hundreds of students).
 - Caveat: the *tested* path today restores into a scratch schema of the same integration DB and into `public` only via the interlocked mode (refusal path exercised; the load engine is identical). The `--into public` full happy path was **not** executed against a live empty database today — first real disaster drill should be a scheduled exercise.
 
 ## Residuals / next actions
 
-- Automation: a cron/CI job for `bun scripts/db-backup.ts` + off-box upload (S3/Supabase Storage) once the package.json freeze lifts.
+- Independent encrypted storage remains separate work.
 - Off-box archive copies are manual today (the archive lives on the sandbox disk only — same blast radius as the DB).
 - Consider `pg_dump` as a belt-and-braces physical-logical complement before any production cutover (the JSONL path stays the app-verifiable one).
 

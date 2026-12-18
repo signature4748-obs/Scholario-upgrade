@@ -125,8 +125,8 @@ export function isSharedApiRoute(pathname: string): boolean {
  * is a school-plane route and 404s on the platform project.
  */
 export function platformPlaneApiAllowed(pathname: string): boolean {
-  // These two scheduled handlers authenticate independently. Keep all other school routes isolated.
-  if (pathname === '/api/cron/ops-sync' || pathname === '/api/cron/subscription-reconcile') return true
+  // These scheduled handlers authenticate independently. Keep all other school routes isolated.
+  if (pathname === '/api/cron/daily-backup' || pathname === '/api/cron/ops-sync' || pathname === '/api/cron/subscription-reconcile') return true
   if (isSharedApiRoute(pathname)) return true
   if (pathname.startsWith('/api/platform/')) return true
   return false
