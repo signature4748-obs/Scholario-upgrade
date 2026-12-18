@@ -37,3 +37,26 @@ export async function POST(req: Request) {
   })
   return new Response(null, { status: outcome.ok ? 202 : 502 })
 }
+
+/** Verify TLS and SMTP authentication without sending any mail. */
+export async function HEAD(req: Request) {
+  const key = bridgeKey('school')
+  if (!key || !validMail(key, req.headers.get('x-mail-time') ?? '', 'verify-smtp', req.headers.get('x-mail-signature') ?? '')) {
+    return new Response(null, { status: 403 })
+  }
+  const { user, appPassword } = gmailSmtpConfig()
+  if (!user || !appPassword) return new Response(null, { status: 503 })
+  const nodemailer = await import('nodemailer')
+  const smtp = nodemailer.createTransport({
+    host: 'smtp.gmail.com', port: 465, secure: true,
+    auth: { user, pass: appPassword }, connectionTimeout: 6000, greetingTimeout: 6000, socketTimeout: 6000,
+  })
+  try {
+    await smtp.verify()
+    return new Response(null, { status: 204 })
+  } catch {
+    return new Response(null, { status: 503 })
+  } finally {
+    smtp.close()
+  }
+}

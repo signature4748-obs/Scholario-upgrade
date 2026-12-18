@@ -26,9 +26,10 @@ export interface NavRegistryArgs {
   classTeacherOf: { id: string; label: string }[]
   /** live server-derived unread messages — drives the Communication Hub badge */
   hubUnread?: number
+  hasReviewDuty?: boolean
 }
 
-export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 0 }: NavRegistryArgs): NavGroup[] {
+export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 0, hasReviewDuty = false }: NavRegistryArgs): NavGroup[] {
   if (isRelieved) {
     return [
       {
@@ -46,8 +47,6 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
       label: 'Overview',
       items: [
         { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4.5 w-4.5" /> },
-        { key: 'payroll', label: 'My Salary & Payments', icon: <Wallet className="h-4.5 w-4.5" /> },
-        { key: 'my-attendance', label: 'My Attendance', icon: <CalendarCheck className="h-4.5 w-4.5" /> },
         { key: 'my-timetable', label: 'My Timetable', icon: <CalendarDays className="h-4.5 w-4.5" /> },
       ],
     },
@@ -81,7 +80,7 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
   }
 
   // In-charge duties sit BELOW the teaching + class-teacher groups (§4).
-  navGroups.push({
+  if (hasReviewDuty) navGroups.push({
     // Applications & Forms assigned to this teacher (Application / Event In-charge)
     label: 'In-charge Duties',
     items: [
@@ -95,6 +94,14 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
     label: 'Communication',
     items: [
       { key: 'communication', label: 'Communication Hub', icon: <MessagesSquare className="h-4.5 w-4.5" />, permission: 'school.messages.send', badge: hubUnread > 0 ? hubUnread : undefined },
+    ],
+  })
+
+  navGroups.push({
+    label: 'My Employment',
+    items: [
+        { key: 'payroll', label: 'My Salary & Payments', icon: <Wallet className="h-4.5 w-4.5" /> },
+        { key: 'my-attendance', label: 'My Attendance', icon: <CalendarCheck className="h-4.5 w-4.5" /> },
     ],
   })
 

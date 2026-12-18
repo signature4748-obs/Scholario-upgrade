@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import { AppShell } from '@/components/shell/app-shell'
 import { lazyModule } from '@/components/shared/lazy-module'
+import { useApplicationsStore } from '@/lib/store/applications-store'
 import { useTeachersStore } from '@/lib/store/teachers-store'
 import { useTeacherHubStore } from '@/lib/store/teacher-hub-store'
 import { useCurrentUser } from '@/lib/store/current-user-store'
@@ -124,6 +125,8 @@ export function TeacherPanel() {
   const currentTeacher = me?.email
     ? teachers.find((t) => (t.email ?? '').toLowerCase() === me.email.toLowerCase()) ?? null
     : null
+  const hasReviewDuty = useApplicationsStore(s => Boolean(me?.school?.isDemo && authUser?.teacherId &&
+    s.applications.some(a => a.inChargeTeacherId === authUser.teacherId)))
   const isRelieved = currentTeacher != null && currentTeacher.status === 'Relieved'
   const [active, setActive] = useState(() => initialActiveModule(isRelieved))
 
@@ -193,7 +196,7 @@ export function TeacherPanel() {
   // (self-service / role-gated items carry no permission key and always
   // pass; the filter only removes items a role genuinely lacks).
   const navGroups = filterNavForRole(
-    buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread }),
+    buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread, hasReviewDuty }),
     authUser?.role,
   )
 
@@ -243,7 +246,7 @@ export function TeacherPanel() {
 
       {/* Module Content */}
       {active !== 'profile' && active !== 'payroll' && (
-        <ModuleRouter active={active} onNavigate={setActive} />
+        <ModuleRouter active={active === 'app-reviews' && !hasReviewDuty ? 'dashboard' : active} onNavigate={setActive} />
       )}
 
       <DeclineDialog

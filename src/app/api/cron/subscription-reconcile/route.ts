@@ -107,6 +107,9 @@ async function handle(req: Request): Promise<Response> {
         trigger: 'scheduled',
         fn: () => runReconcile(),
       })
+      // Persist a daily readiness report even if a provider sync was missed.
+      const { runHealthChecks } = await import('@/lib/ops/health')
+      await runHealthChecks()
       return json(
         outcome.status === 'success' || outcome.status === 'skipped'
           ? (outcome.result ?? { status: outcome.status })
