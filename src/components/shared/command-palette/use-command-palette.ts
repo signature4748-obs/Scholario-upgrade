@@ -1,6 +1,7 @@
 'use client'
 
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useContext, useState, useEffect, useMemo, useRef } from 'react'
+import { LiteHomeContext } from '@/components/shell/app-shell/school-mode'
 import { useTheme } from '@/lib/store/theme-store'
 import { useFocusStore } from '@/lib/store/focus-store'
 import { signOut } from '@/lib/signout'
@@ -54,9 +55,14 @@ export function useCommandPalette({
 }: UseCommandPaletteArgs): UseCommandPaletteReturn {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
-  const [recentList, setRecentList] = useState<SearchResultItem[]>([])
+  const [recentHistory, setRecentList] = useState<SearchResultItem[]>([])
   // DB-backed results from /api/search. null = not fetched/failed → mock fallback
   const [remoteResults, setRemoteResults] = useState<SearchResultItem[] | null>(null)
+  const lite = useContext(LiteHomeContext) !== null
+  const visibleKeys = useMemo(() => lite ? new Set(groups.flatMap(g => g.items.map(item => item.key))) : null, [lite, groups])
+  const recentList = useMemo(() => visibleKeys
+    ? recentHistory.filter(item => visibleKeys.has(item.moduleKey))
+    : recentHistory, [visibleKeys, recentHistory])
   const { toggle: toggleTheme } = useTheme()
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -150,8 +156,9 @@ export function useCommandPalette({
     }
     // Server responded: its rows are the entity truth (including "no
     // rows of that type" = no matches), local navigation complements.
-    return [...remoteResults, ...localNav]
-  }, [query, role, groups, remoteResults])
+    const entities = visibleKeys ? remoteResults.filter(item => visibleKeys.has(item.moduleKey)) : remoteResults
+    return [...entities, ...localNav]
+  }, [query, role, groups, remoteResults, visibleKeys])
 
   // Group search results by category
   const groupedResults = useMemo(() => {

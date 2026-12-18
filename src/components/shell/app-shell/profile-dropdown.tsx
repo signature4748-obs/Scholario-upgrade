@@ -56,7 +56,7 @@ export function ProfileDropdownTrigger({
       className="flex items-center gap-3 pl-4 border-l border-border rounded-md hover:opacity-90 transition-opacity cursor-pointer group focus-ring"
       title="User Menu"
     >
-      <div className="text-right hidden sm:block">
+      <div className="text-right hidden md:block max-w-36 xl:max-w-48 [&>p]:truncate">
         <p className="text-xs font-semibold text-foreground leading-none group-hover:text-primary transition-colors">{displayName}</p>
         {displayEmail && <p className="text-[10px] text-muted-foreground mt-1">{displayEmail}</p>}
       </div>

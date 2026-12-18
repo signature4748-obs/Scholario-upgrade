@@ -1,5 +1,7 @@
 'use client'
 
+import { SchoolDashboard } from '@/components/shell/app-shell/school-mode'
+
 import { lazyModule } from '@/components/shared/lazy-module'
 
 // Every module is a separate lazily-loaded chunk: navigating compiles just
@@ -30,7 +32,7 @@ interface ModuleRouterProps {
 export function ModuleRouter({ active, onNavigate }: ModuleRouterProps) {
   return (
     <>
-      {active === 'dashboard' && <TeacherDashboard onNavigate={onNavigate} />}
+      {active === 'dashboard' && <SchoolDashboard><TeacherDashboard onNavigate={onNavigate} /></SchoolDashboard>}
       {active === 'my-attendance' && <PersonalAttendance />}
       {active === 'my-timetable' && <MyTimetableModule />}
       {active === 'attendance' && <AttendanceModule />}

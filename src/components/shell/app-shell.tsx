@@ -37,6 +37,8 @@ import { ROLE_LABELS } from '@/lib/nav/role-nav'
 import { ThemeToggle } from '@/components/shared/theme-toggle'
 import { CommandPalette } from '@/components/shared/command-palette'
 import type { ShellProps } from './app-shell/types'
+import { modeStorageKey, schoolNavigation, type SchoolMode } from '@/lib/nav/school-mode'
+import { LiteHome, LiteHomeContext, ModePicker, useSchoolMode } from './app-shell/school-mode'
 import { SidebarAside } from './app-shell/sidebar-aside'
 import { StudentSidebar } from '@/components/student/shell/student-sidebar'
 import { NotificationsDropdown, type NotificationItem } from './app-shell/notifications-dropdown'
@@ -68,7 +70,7 @@ const STREAM_METHOD_LABELS: Record<string, string> = {
 // StreamEvent (the `school-event` frame shape) now comes from
 // @/lib/realtime/client — the single source shared by BOTH transports.
 
-export function AppShell({ groups, activeKey, onNavigate, role, roleLabel, children, quickAction }: ShellProps) {
+export function AppShell({ groups: allowedGroups, activeKey, onNavigate, role, roleLabel, children, quickAction }: ShellProps) {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
@@ -360,8 +362,28 @@ export function AppShell({ groups, activeKey, onNavigate, role, roleLabel, child
     // store refreshes for avatar/session updates.
   }, [user?.id, me?.id, me?.schoolId])
 
+  const { mode, select } = useSchoolMode(modeStorageKey(role, me?.schoolId, me?.id))
+  const groups = useMemo(() => schoolNavigation(role, mode, allowedGroups), [allowedGroups, mode, role])
   const flatItems = useMemo(() => groups.flatMap((g) => g.items), [groups])
-  const activeItem = flatItems.find((i) => i.key === activeKey)
+  const activeItem = flatItems.find((i) => i.key === activeKey) ??
+    allowedGroups.flatMap(group => group.items).find(item => item.key === activeKey)
+  const lite = mode === 'lite'
+  const hasDashboard = flatItems.some(item => item.key === 'dashboard')
+  const contentRef = useRef<HTMLDivElement>(null)
+  function changeMode(next: SchoolMode) {
+    if (mode === next) return
+    select(next)
+    if (next === 'lite') {
+      const essentials = schoolNavigation(role, next, allowedGroups)
+      if (hasDashboard && !essentials.some(group => group.items.some(item => item.key === activeKey))) {
+        onNavigate('dashboard')
+      }
+    }
+    contentRef.current?.scrollTo(0, 0)
+  }
+  const liteHome = lite && hasDashboard ? (
+    <LiteHome items={flatItems} name={me?.name} navigate={onNavigate} expand={() => changeMode('advanced')} />
+  ) : null
   const unreadCount = notifList.filter((n) => n.unread).length
 
   // For principal role, also count live alerts in the bell badge
@@ -454,7 +476,7 @@ export function AppShell({ groups, activeKey, onNavigate, role, roleLabel, child
 
   const bellLabel = `Notifications${totalBadgeCount > 0 ? `, ${totalBadgeCount > 9 ? '9+' : totalBadgeCount} unread` : ''}${streamLive ? ' — live event stream connected' : ''}`
 
-  return (
+  const shell = (
     <div className="flex h-screen w-full overflow-hidden bg-background text-foreground">
       {/* A11y — skip link: first tabbable element in the shell; jumps over
           the ~24 sidebar controls straight to the module content. Hidden by
@@ -522,7 +544,7 @@ export function AppShell({ groups, activeKey, onNavigate, role, roleLabel, child
         className="flex-1 flex flex-col min-w-0 bg-background overflow-hidden"
       >
         {/* Header */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-4 sm:px-6 lg:px-8 shrink-0">
+        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between gap-1 px-2 sm:px-6 lg:px-8 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               ref={menuBtnRef}
@@ -534,13 +556,14 @@ export function AppShell({ groups, activeKey, onNavigate, role, roleLabel, child
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
             </button>
-            <h1 className="text-base font-semibold text-slate-900 truncate">
+            <h1 className="sr-only sm:not-sr-only sm:truncate sm:text-base sm:font-semibold sm:text-slate-900">
               {activeItem?.label ?? 'Dashboard'}
             </h1>
           </div>
 
-          <div className="flex items-center gap-4 sm:gap-6">
-            {quickAction && (
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-3 lg:gap-4">
+            <ModePicker mode={mode} onChange={changeMode} />
+            {!lite && quickAction && (
               <button
                 onClick={quickAction.onClick}
                 className="hidden sm:flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-lg text-xs font-semibold shadow-xs transition-colors"
@@ -640,7 +663,8 @@ export function AppShell({ groups, activeKey, onNavigate, role, roleLabel, child
         {/* Page Content — flex column so the footer pins to the bottom of
             the viewport on short pages (mt-auto) and is pushed down
             naturally when content is taller than one screen. */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar flex flex-col [&>*]:min-w-0">
+        <div ref={contentRef} className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 custom-scrollbar flex flex-col [&>*]:min-w-0">
+          <div aria-hidden="true" className="mb-3 text-base font-semibold sm:hidden">{activeItem?.label ?? 'Dashboard'}</div>
           {/* PHASE 7.5-D — suspended / dead-session banner (dismissible;
               sign-out proceeds after the delay above). */}
           {sessionGuard && !guardDismissed && (
@@ -676,5 +700,6 @@ export function AppShell({ groups, activeKey, onNavigate, role, roleLabel, child
       <CommandPalette open={cmdOpen} onOpenChange={setCmdOpen} groups={groups} role={role} onNavigate={onNavigate} />
     </div>
   )
+  return <LiteHomeContext.Provider value={liteHome}>{shell}</LiteHomeContext.Provider>
 }
 
