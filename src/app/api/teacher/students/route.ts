@@ -328,6 +328,6 @@ export async function GET() {
         studentsByClass,
       }
     },
-    { roles: ['TEACHER'] }
+    { feature: 'people.students.read', roles: ['TEACHER'] }
   )
 }
