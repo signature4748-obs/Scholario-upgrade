@@ -33,6 +33,26 @@ export async function GET(req: NextRequest) {
       const { searchParams } = new URL(req.url)
       const classId = searchParams.get('classId')
       const q = searchParams.get('q')
+      // Teachers have a dedicated directory. Never send the office roster,
+      // contact details, transport records or unrestricted queries to staff.
+      if (user.role === 'TEACHER') {
+        return db.student.findMany({
+          where: {
+            schoolId, user: { schoolId, status: 'ACTIVE' },
+            ...(classId ? { classId } : {}),
+            ...(q ? { OR: [{ user: { name: { contains: q, mode: 'insensitive' as const } } }, { admissionNo: { contains: q, mode: 'insensitive' as const } }] } : {}),
+            class: { schoolId, OR: [
+              { classTeacherId: user.id },
+              { subjectAssignments: { some: { schoolId, isActive: true, teacherUserId: user.id } } },
+              { timetables: { some: { schoolId, teacherUserId: user.id, subjectId: { not: null } } } },
+            ] },
+          },
+          select: { id: true, classId: true, rollNo: true, admissionNo: true,
+            class: { select: { id: true, name: true, section: true } },
+            user: { select: { name: true } } },
+          orderBy: { rollNo: 'asc' }, take: 200,
+        })
+      }
       const students = await db.student.findMany({
         where: {
           schoolId,

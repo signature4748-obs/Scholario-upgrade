@@ -1,4 +1,14 @@
-# Production Email (Resend)
+# Production email
+
+## Domain-free Gmail setup
+
+The school project holds the Gmail SMTP credentials. The platform deployment uses the school sender when EMAIL_PROVIDER is unset or auto and the two production projects have the same dedicated SCHOLARIO_MAIL_BRIDGE_SECRET. Set that secret only for production. An explicit provider selection on the platform takes precedence. The endpoint is pinned to the school production hostname. Review it before moving domains.
+
+The platform signs the timestamp and entire payload. The receiving service requires a fresh, matching pending delivery record and claims it before contacting Gmail. SMTP acceptance is recorded as QUEUED. Do not resend accepted rows. Investigate a claimed PENDING row with an ambiguous result before attempting a manual retry.
+
+In Operations, run the service health checks to verify SMTP login without sending a test email. This confirms authentication only. Check Gmail sender limits and recipient inboxes separately. Keep real credentials out of previews.
+
+## Resend and provider details
 
 > Transactional email is **server-only**. Provider credentials never reach
 > the browser, are never `NEXT_PUBLIC_*`, and exist only in Vercel

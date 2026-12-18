@@ -279,7 +279,11 @@ export function StudentPanel() {
       ...g,
       items: withLiveBadges(
         // 'bus' is assignment-conditional (see useTransportAssignment above).
-        g.items.filter((item) => item.key !== 'bus' || hasTransport),
+        g.items.filter((item) => {
+          if (item.key === 'bus') return hasTransport
+          if (item.key === 'subscription') return me?.school?.subscription?.billingModel !== 'SCHOOL_WIDE'
+          return true
+        }),
         unreadNotifs,
         unreadMsgs,
       ),

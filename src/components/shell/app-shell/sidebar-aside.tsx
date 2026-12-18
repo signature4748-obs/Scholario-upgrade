@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, X, Search, ChevronDown } from 'lucide-react'
 import { motion } from 'framer-motion'
 import { cn } from '@/lib/utils'
@@ -63,6 +63,12 @@ export function SidebarAside({
   roleLabel,
 }: SidebarAsideProps) {
   void cmdOpen
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const compact = ['Finance', 'Communication', 'Administration', 'My Employment']
+  function openGroup(group: NavGroup) {
+    return collapsed || !compact.includes(group.label) || group.items.length < 2 ||
+      (expanded[group.label] ?? group.items.some(item => item.key === activeKey))
+  }
 
   // A11y — when the mobile drawer opens, focus lands on its close button
   // so keyboard users start INSIDE the drawer (main content is inert while
@@ -166,10 +172,17 @@ export function SidebarAside({
           <div key={group.label} className="mb-1">
             {!collapsed && (
               <h3 className="px-2.5 mb-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                {group.label}
+                {compact.includes(group.label) && group.items.length > 1 ? (
+                  <button type="button" aria-expanded={openGroup(group)}
+                    onClick={() => setExpanded(prev => ({ ...prev, [group.label]: !openGroup(group) }))}
+                    className="flex min-h-8 w-full items-center justify-between gap-2 rounded text-left text-slate-600 hover:text-primary focus-ring">
+                    {group.label}
+                    <ChevronDown aria-hidden="true" className={cn('h-4 w-4 transition-transform', !openGroup(group) && '-rotate-90')} />
+                  </button>
+                ) : group.label}
               </h3>
             )}
-            <div className="space-y-0.5">
+            <div hidden={!openGroup(group)} className="space-y-0.5">
               {group.items.map((item) => {
                 const hasChildren = Boolean(item.children && item.children.length > 0)
                 const isParentActive =

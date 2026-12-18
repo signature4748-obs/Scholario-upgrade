@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 import { AppShell, type NavGroup } from '@/components/shell/app-shell'
 import { lazyModule } from '@/components/shared/lazy-module'
+import { useIsDemoTenant } from '@/lib/store/demo-tenant'
 import { useAuth } from '@/lib/store/auth-store'
 // ARCH-RESET-2c — permission-aware navigation: nav items carry server-
 // matrix permission keys and are filtered through the authenticated role
@@ -113,28 +114,29 @@ const navGroups: NavGroup[] = [
     ],
   },
   {
-    label: 'Operations',
+    label: 'Communication',
     items: [
-      { key: 'applications', label: 'Applications & Forms', icon: <ClipboardList className="h-4.5 w-4.5" />, permission: 'school.students.read', tag: 'Demo' },
-      { key: 'communication', label: 'Communication', icon: <Megaphone className="h-4.5 w-4.5" />, permission: 'school.announcements.read' },
+      { key: 'communication', label: 'Notices', icon: <Megaphone className="h-4.5 w-4.5" />, permission: 'school.announcements.read' },
       { key: 'messaging', label: 'Messages', icon: <MessageSquare className="h-4.5 w-4.5" />, permission: 'school.messages.send' },
       { key: 'calendar', label: 'Calendar', icon: <CalendarDays className="h-4.5 w-4.5" />, permission: 'school.events.write' },
+    ],
+  },
+  {
+    label: 'Student Services',
+    items: [
+      { key: 'applications', label: 'Applications & Forms', icon: <ClipboardList className="h-4.5 w-4.5" />, permission: 'school.students.read', tag: 'Demo' },
       { key: 'library', label: 'Library', icon: <BookMarked className="h-4.5 w-4.5" />, permission: 'school.library.manage', tag: 'Demo' },
       { key: 'transport', label: 'Transport', icon: <Bus className="h-4.5 w-4.5" />, permission: 'school.transport.read', tag: 'Demo' },
       { key: 'inventory', label: 'Inventory', icon: <Package className="h-4.5 w-4.5" />, permission: 'school.masterdata.read', tag: 'Demo' },
       { key: 'certificates', label: 'Certificates', icon: <Award className="h-4.5 w-4.5" />, permission: 'school.students.read', tag: 'Demo' },
-      { key: 'downloads', label: 'Downloads', icon: <Download className="h-4.5 w-4.5" />, permission: 'school.masterdata.read' },
+      { key: 'downloads', label: 'Reports & Downloads', icon: <Download className="h-4.5 w-4.5" />, permission: 'school.masterdata.read' },
     ],
   },
   {
-    label: 'Website',
+    label: 'Administration',
     items: [
       { key: 'website', label: 'Website Management', icon: <Globe className="h-4.5 w-4.5" />, permission: 'school.masterdata.read' },
-    ],
-  },
-  {
-    label: 'System',
-    items: [
+
       { key: 'settings', label: 'Settings', icon: <Settings className="h-4.5 w-4.5" />, permission: 'school.masterdata.read' },
       { key: 'subscription', label: 'Subscription', icon: <CreditCard className="h-4.5 w-4.5" /> },
     ],
@@ -169,6 +171,7 @@ export function PrincipalPanel() {
   const alertCount = useLiveAlerts((s) => s.alerts.length)
   // ARCH-RESET-2c — the authenticated role drives the permission-aware
   // nav filter (server session role from the auth store).
+  const isDemo = useIsDemoTenant()
   const authUser = useAuth((s) => s.user)
   const { isModuleEnabled } = useFeatureGate()
   const { isServerModuleEnabled } = useEffectiveModuleFlags()
@@ -195,6 +198,7 @@ export function PrincipalPanel() {
         .map((g) => ({
           ...g,
           items: g.items.filter((item) => {
+            if (item.tag === 'Demo' && !isDemo) return false
             const moduleKey = PRINCIPAL_NAV_MODULE_KEYS[item.key]
             return !moduleKey || (isModuleEnabled(moduleKey) && isServerModuleEnabled(moduleKey))
           }),
@@ -209,7 +213,7 @@ export function PrincipalPanel() {
           return g
         }),
       authUser?.role
-    ), [alertCount, pendingAdmissions, isModuleEnabled, isServerModuleEnabled, authUser?.role])
+    ), [isDemo, alertCount, pendingAdmissions, isModuleEnabled, isServerModuleEnabled, authUser?.role])
 
   // Remember the open module for this tab (see initialActiveModule) — a
   // lazy-chunk recovery reload then re-opens exactly where the principal
@@ -245,6 +249,7 @@ export function PrincipalPanel() {
     }
   }, [active, isModuleEnabled, isServerModuleEnabled])
 
+  const demoOnly = navGroups.some(group => group.items.some(item => item.key === active && item.tag === 'Demo'))
   const ActiveModule = moduleRegistry[active] ?? PrincipalDashboard
 
   let initialTab: UnifiedTab = 'overview'
@@ -257,14 +262,14 @@ export function PrincipalPanel() {
   return (
     <AppShell
       groups={groups}
-      activeKey={isStudentModule ? 'students' : active}
+      activeKey={demoOnly && !isDemo ? 'dashboard' : isStudentModule ? 'students' : active}
       onNavigate={setActive}
       role="principal"
       roleLabel="Principal · Admin"
     >
       {isStudentModule ? (
         <StudentsClassesModule initialTab={initialTab} />
-      ) : active === 'dashboard' ? (
+      ) : active === 'dashboard' || (demoOnly && !isDemo) ? (
         <PrincipalDashboard onNavigate={setActive} />
       ) : active === 'fees' ? (
         // Fees receives cross-module navigation so the Fee Structure editor

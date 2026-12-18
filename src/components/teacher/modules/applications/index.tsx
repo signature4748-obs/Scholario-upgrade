@@ -4,7 +4,7 @@
  * ApplicationReviewsModule — the TEACHER side of Applications & Forms (§2E).
  *
  * For teachers assigned as Application / Event In-charge. Shows ONLY the
- * applications where `inChargeTeacherId` (or `inChargeName`) matches the
+ * applications where `inChargeTeacherId` matches the
  * signed-in teacher — never the whole school list.
  *
  * PERMISSION BOUNDARY (strict): participation review only. Money is a
@@ -80,14 +80,10 @@ export function ApplicationReviewsModule() {
 
   const [openAppId, setOpenAppId] = useState<string | null>(null)
 
-  // Visibility rule — assigned to ME only (by id, or by name as a fallback).
+  // Visibility rule — assigned to ME only (by immutable ID).
   const assigned = useMemo(() => {
     const id = user?.teacherId
-    const name = user?.name
-    if (!id && !name) return []
-    return applications.filter(
-      (a) => (id && a.inChargeTeacherId === id) || (!!name && a.inChargeName === name),
-    )
+    return id ? applications.filter(a => a.inChargeTeacherId === id) : []
   }, [applications, user])
 
   const classNameOf = useMemo(() => {

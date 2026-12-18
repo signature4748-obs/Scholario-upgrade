@@ -7,7 +7,6 @@ two production deployments:
 | --- | --- | --- |
 | Platform (control plane) | https://scholario-platform.vercel.app | `/platform/*` console — schools, subscriptions, audit |
 | School ERP | https://scholario-app-virid.vercel.app | `/s/<slug>/login` doors, `/login`, all school/ERP APIs |
-| Legacy unified | https://scholario-production.vercel.app | **deprecated** — retained during the decommission window |
 
 Each school is a tenant row in the shared database — no per-school repos,
 projects, or databases. The `SCHOLARIO_PLANE` env var decides which half of
@@ -20,7 +19,7 @@ production — see `src/lib/plane.ts`).
 - Tailwind CSS 4 + shadcn/ui
 - PostgreSQL 17 on Supabase (Supavisor pooling) + Prisma ORM
 - Storage & Realtime via Supabase server-side APIs
-- Resend for transactional email
+- Gmail SMTP for domain-free delivery, with Resend available for verified domains
 - Custom scrypt auth with HttpOnly cookies (no Supabase Auth) — see
   `docs/AUTH_ARCHITECTURE.md` for the decision record
 
@@ -48,7 +47,7 @@ bun run test:e2e                  # end-to-end (needs the dev server running)
 ## Production
 
 - Branch `main` is production; every push deploys both plane projects
-  (and the deprecated legacy project) from the same commit.
+  from the same commit.
 - Database migrations run through the gated release pipeline — never in
   a build. See `docs/RELEASE.md`.
 - Deployments, env vars, and the legacy decommission plan:

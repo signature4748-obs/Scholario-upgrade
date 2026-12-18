@@ -30,6 +30,7 @@
  * platform-admin-only.
  */
 
+import { bridgeKey, signMail } from '@/lib/email/bridge'
 import { db } from '@/lib/db'
 import { log } from '@/lib/observability/logger'
 import { getSetting } from './alerts'
@@ -112,7 +113,7 @@ const RECOVERY_CONFIG_KEYS = ['RESEND_API_KEY', 'EMAIL_FROM'] as const
 
 async function configPresence(): Promise<HealthCheckResult> {
   const missingCore = REQUIRED_CONFIG_KEYS.filter((k) => !(process.env[k] ?? '').trim())
-  const missingRecovery = RECOVERY_CONFIG_KEYS.filter((k) => !(process.env[k] ?? '').trim())
+  const missingRecovery = bridgeKey('platform') ? [] : RECOVERY_CONFIG_KEYS.filter((k) => !(process.env[k] ?? '').trim())
   const missingOps = (['OPS_SUPABASE_ACCESS_TOKEN', 'OPS_VERCEL_TOKEN'] as const).filter(
     (k) => !(process.env[k] ?? '').trim(),
   )
@@ -153,6 +154,21 @@ async function fetchProviderReachable(
 }
 
 async function resendApi(): Promise<HealthCheckResult> {
+  const signingKey = bridgeKey('platform')
+  if (signingKey) {
+    const stamp = String(Date.now())
+    const result = await timed(() => fetch('https://scholario-app-virid.vercel.app/api/internal/platform-mail', {
+      method: 'HEAD', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(15000),
+      headers: { 'x-mail-time': stamp, 'x-mail-signature': signMail(signingKey, stamp, 'verify-smtp') },
+    }))
+    const ready = result.value?.status === 204
+    return {
+      checkKey: 'gmail_smtp', checkLabel: 'Email provider (Gmail SMTP)', kind: 'dependency',
+      status: ready ? 'healthy' : 'down', severity: ready ? 'info' : 'critical', latencyMs: result.ms,
+      detail: ready ? 'SMTP authentication succeeded. No test email was sent.' :
+        'Gmail verification failed. Check the school deployment, bridge configuration and Gmail app password.',
+    }
+  }
   const key = (process.env.RESEND_API_KEY ?? '').trim()
   if (!key) {
     return {
@@ -304,13 +320,14 @@ async function emailOutboxFailureRate(): Promise<HealthCheckResult> {
   const rate = attempts > 0 ? (failed / attempts) * 100 : 0
   // Fewer than 20 attempts = not enough evidence for a rate verdict.
   if (attempts < 20) {
+    // Surface small-volume failures too.
     return {
       checkKey: 'email_outbox_failure_rate',
       checkLabel: 'Email delivery failure rate (7d)',
-      status: 'unknown',
-      severity: 'info',
+      status: failed ? 'degraded' : 'unknown',
+      severity: failed ? 'warning' : 'info',
       latencyMs: null,
-      detail: `Only ${attempts} send attempt(s) in the 7-day window — not enough evidence for a rate verdict (delivered ${counts['SENT'] ?? 0}, queued-accepted ${counts['QUEUED'] ?? 0}).`,
+      detail: `${failed} failed, bounced or complained. Only ${attempts} send attempt(s) in the 7-day window — not enough evidence for a rate verdict (delivered ${counts['SENT'] ?? 0}, queued-accepted ${counts['QUEUED'] ?? 0}).`,
       kind: 'readiness',
     }
   }
@@ -362,6 +379,42 @@ async function opsSyncFreshness(): Promise<HealthCheckResult> {
   }
 }
 
+async function operationalReadiness(): Promise<HealthCheckResult[]> {
+  const results = await Promise.all([
+    timed(() => db.$queryRaw<Array<{ missing: number }>>`
+      SELECT count(*)::int AS missing FROM "User" u JOIN "School" s ON s.id = u."schoolId"
+      WHERE NOT s."isDemo" AND s.status = 'ACTIVE' AND u.status = 'ACTIVE' AND (
+        (u.role = 'TEACHER' AND NOT EXISTS (SELECT 1 FROM "Teacher" t WHERE t."userId" = u.id AND t."schoolId" = s.id))
+        OR (u.role = 'STUDENT' AND NOT EXISTS (SELECT 1 FROM "Student" st WHERE st."userId" = u.id AND st."schoolId" = s.id))
+      )`),
+    timed(() => db.$queryRaw<Array<{ fresh: boolean }>>`
+      SELECT EXISTS (SELECT 1 FROM storage.objects WHERE bucket_id = 'db-backups'
+        AND created_at > now() - interval '36 hours' AND name NOT LIKE '%emptyFolderPlaceholder') AS fresh`),
+    timed(() => db.jobRun.findMany({
+      where: { jobName: { in: ['ops-sync', 'subscription-reconcile'] }, status: 'success',
+        trigger: 'scheduled', finishedAt: { gte: new Date(Date.now() - 36 * 3600000) } },
+      select: { jobName: true }, distinct: ['jobName'],
+    })),
+  ] as const)
+  const [profiles, backup, jobs] = results
+  const missing = profiles.value?.[0]?.missing
+  const fresh = backup.value?.[0]?.fresh
+  const late = ['ops-sync', 'subscription-reconcile'].filter(name => !jobs.value?.some(row => row.jobName === name))
+  function check(checkKey: string, checkLabel: string, ok: boolean | undefined, latencyMs: number, detail: string): HealthCheckResult {
+    return { checkKey, checkLabel, latencyMs, kind: 'readiness',
+      status: ok === undefined ? 'unknown' : ok ? 'healthy' : 'degraded',
+      severity: ok ? 'info' : 'warning', detail: ok === undefined ? 'Check unavailable. Verify database permissions.' : detail }
+  }
+  return [
+    check('profile_links', 'Active school profiles', missing === undefined ? undefined : missing === 0,
+      profiles.ms, `${missing} active non-demo accounts missing a matching teacher or student profile.`),
+    check('backup_age', 'Logical backup freshness', fresh, backup.ms,
+      fresh ? 'Recent backup object found. Restore integrity requires a separate test.' : 'No new db-backups object within 36 hours. Check backup scheduling and managed snapshots.'),
+    check('daily_jobs', 'Daily maintenance', jobs.ok ? late.length === 0 : undefined, jobs.ms,
+      late.length ? `No scheduled success in 36 hours for ${late.join(', ')}.` : 'Both scheduled jobs completed within 36 hours.'),
+  ]
+}
+
 /** Run the whole suite (bounded parallel; one failure never aborts the
  *  rest) + persist one MonitoringCheck row per check. Never throws. */
 export async function runHealthChecks(): Promise<HealthCheckResult[]> {
@@ -375,6 +428,7 @@ export async function runHealthChecks(): Promise<HealthCheckResult[]> {
     emailOutboxFailureRate(),
     opsSyncFreshness(),
   ])
+  results.push(...await operationalReadiness())
 
   for (const r of results) {
     await db.monitoringCheck
@@ -421,11 +475,11 @@ export async function latestChecks(): Promise<HealthCheckResult[]> {
     'db_connectivity',
     'db_size',
     'config_presence',
-    'resend_api',
+    bridgeKey('platform') ? 'gmail_smtp' : 'resend_api',
     'supabase_mgmt_api',
     'vercel_api',
     'email_outbox_failure_rate',
-    'ops_sync_freshness',
+    'ops_sync_freshness', 'profile_links', 'backup_age', 'daily_jobs',
   ]
   const rows = await db.monitoringCheck.findMany({
     orderBy: { checkedAt: 'desc' },
@@ -439,21 +493,25 @@ export async function latestChecks(): Promise<HealthCheckResult[]> {
     db_connectivity: 'Database connectivity',
     db_size: 'Database size',
     config_presence: 'Required configuration present',
+    gmail_smtp: 'Email provider (Gmail SMTP)',
     resend_api: 'Email provider (Resend) API',
     supabase_mgmt_api: 'Supabase Management API',
     vercel_api: 'Vercel API (deployments)',
     email_outbox_failure_rate: 'Email delivery failure rate (7d)',
     ops_sync_freshness: 'Provider data freshness',
+    profile_links: 'Active school profiles', backup_age: 'Logical backup freshness', daily_jobs: 'Daily maintenance',
   }
   const KINDS: Record<string, HealthCheckResult['kind']> = {
     db_connectivity: 'readiness',
     db_size: 'readiness',
     config_presence: 'readiness',
+    gmail_smtp: 'dependency',
     resend_api: 'dependency',
     supabase_mgmt_api: 'dependency',
     vercel_api: 'dependency',
     email_outbox_failure_rate: 'readiness',
     ops_sync_freshness: 'readiness',
+    profile_links: 'readiness', backup_age: 'readiness', daily_jobs: 'readiness',
   }
   return keys.map((k) => {
     const row = byKey.get(k)
