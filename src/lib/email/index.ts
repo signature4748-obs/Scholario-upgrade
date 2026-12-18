@@ -318,10 +318,20 @@ async function upsertPendingDelivery(input: EmailInput, to: string): Promise<Ups
     if (isAcceptedStatus(existing.status)) {
       return { kind: 'accepted-protected', deliveryId: existing.id }
     }
-    await db.emailDelivery.update({
-      where: { id: existing.id },
-      data: { ...base, dedupeKey: input.dedupeKey },
-    })
+    if (bridgeKey('platform')) {
+      // A concurrent request may already be sending. Never reset that claim,
+      // including after an ambiguous SMTP timeout. Reset only a failed row.
+      const retry = await db.emailDelivery.updateMany({
+        where: { id: existing.id, status: 'FAILED' },
+        data: { ...base, dedupeKey: input.dedupeKey },
+      })
+      if (!retry.count) return { kind: 'accepted-protected', deliveryId: existing.id }
+    } else {
+      await db.emailDelivery.update({
+        where: { id: existing.id },
+        data: { ...base, dedupeKey: input.dedupeKey },
+      })
+    }
     return { kind: 'reset', deliveryId: existing.id }
   } catch (e) {
     log('error', 'email_db_failure', { operation: 'upsert_pending_delivery', detail: clip(briefError(e)) })
