@@ -15,8 +15,8 @@ export const runtime = 'nodejs'
  *
  * AUTH: either a valid PLATFORM session with ops.read (manual-style
  * invocation through the same envelope) or the deployment's cron secret
- * (`Authorization: Bearer $OPS_CRON_SECRET`) — the same contract Vercel
- * Cron uses when OPS_CRON_SECRET is set. Without a secret configured,
+ * (`Authorization: Bearer $CRON_SECRET`) — the same contract Vercel
+ * Cron uses when CRON_SECRET is set. Without a secret configured,
  * the endpoint accepts ONLY the platform session (fail-closed: nobody
  * can trigger provider calls with a plain unauthenticated request).
  *
@@ -25,8 +25,8 @@ export const runtime = 'nodejs'
  * there without doing platform-plane work.
  */
 
-function json(body: unknown): Response {
-  const res = NextResponse.json(body)
+function json(body: unknown, status = 200): Response {
+  const res = NextResponse.json(body, { status })
   res.headers.set('Cache-Control', 'no-store')
   return res
 }
@@ -49,13 +49,23 @@ async function handle(req: Request): Promise<Response> {
   // (observed 60–75s). Production builds precompile everything; the
   // ordering here is a correctness + cold-start property either way.
   // Cron-secret transport (Vercel Cron sends Authorization: Bearer …).
-  const secret = (process.env.OPS_CRON_SECRET ?? '').trim()
+  const secret = (process.env.CRON_SECRET ?? '').trim() || (process.env.OPS_CRON_SECRET ?? '').trim()
   if (secret) {
     const auth = req.headers.get('authorization') ?? ''
     if (auth === `Bearer ${secret}`) {
       const { syncAllProviders } = await import('@/lib/ops/sync')
-      const statuses = await syncAllProviders('cron')
-      return json({ ranAt: new Date().toISOString(), statuses })
+      const { runJob } = await import('@/lib/observability/jobs')
+      const outcome = await runJob({
+        name: 'ops-sync', trigger: 'scheduled',
+        idempotencyKey: new Date().toISOString().slice(0, 13),
+        fn: async () => {
+          const statuses = await syncAllProviders('cron')
+          if (Object.values(statuses).includes('failed')) throw new Error('Provider sync failed. Check ProviderSyncRun.')
+          return { ranAt: new Date().toISOString(), statuses }
+        },
+      })
+      if (outcome.status === 'failed') return json({ status: 'failed' }, 503)
+      return json(outcome.result ?? { status: outcome.status })
     }
   }
 

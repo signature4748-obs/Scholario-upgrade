@@ -2,7 +2,7 @@
 
 import {
   LayoutDashboard, CalendarCheck, BookMarked,
-  FileText, Users, BarChart3, TrendingUp, Wallet, ClipboardList, Settings,
+  FileText, Users, TrendingUp, Wallet, ClipboardList, Settings,
   CalendarDays, MessagesSquare, School,
 } from 'lucide-react'
 import type { NavGroup } from '@/components/shell/app-shell'
@@ -26,9 +26,10 @@ export interface NavRegistryArgs {
   classTeacherOf: { id: string; label: string }[]
   /** live server-derived unread messages — drives the Communication Hub badge */
   hubUnread?: number
+  hasReviewDuty?: boolean
 }
 
-export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 0 }: NavRegistryArgs): NavGroup[] {
+export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 0, hasReviewDuty = false }: NavRegistryArgs): NavGroup[] {
   if (isRelieved) {
     return [
       {
@@ -36,7 +37,6 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
         items: [
           { key: 'profile', label: 'My Profile & Record', icon: <Users className="h-4.5 w-4.5" /> },
           { key: 'payroll', label: 'Payroll & Salary Slips', icon: <FileText className="h-4.5 w-4.5" /> },
-          { key: 'fee-management', label: 'My Fee Collections', icon: <BarChart3 className="h-4.5 w-4.5" /> },
         ],
       },
     ]
@@ -47,8 +47,6 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
       label: 'Overview',
       items: [
         { key: 'dashboard', label: 'Dashboard', icon: <LayoutDashboard className="h-4.5 w-4.5" /> },
-        { key: 'payroll', label: 'My Salary & Payments', icon: <Wallet className="h-4.5 w-4.5" /> },
-        { key: 'my-attendance', label: 'My Attendance', icon: <CalendarCheck className="h-4.5 w-4.5" /> },
         { key: 'my-timetable', label: 'My Timetable', icon: <CalendarDays className="h-4.5 w-4.5" /> },
       ],
     },
@@ -58,7 +56,7 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
         { key: 'attendance', label: 'Class Attendance', icon: <CalendarCheck className="h-4.5 w-4.5" />, permission: 'school.students.read' },
         { key: 'lesson-planner', label: 'Lesson Planner', icon: <BookMarked className="h-4.5 w-4.5" />, permission: 'school.students.read' },
         { key: 'marks', label: 'Marks Entry', icon: <FileText className="h-4.5 w-4.5" />, permission: 'exams.marks.read' },
-        { key: 'students', label: 'Student Directory', icon: <Users className="h-4.5 w-4.5" />, permission: 'school.students.read' },
+        { key: 'students', label: 'My Students', icon: <Users className="h-4.5 w-4.5" />, permission: 'school.students.read' },
         // Growth lives with teaching scope — every teacher awards points to
         // the students they teach (spec §13); the module is NOT
         // class-teacher-gated.
@@ -82,7 +80,7 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
   }
 
   // In-charge duties sit BELOW the teaching + class-teacher groups (§4).
-  navGroups.push({
+  if (hasReviewDuty) navGroups.push({
     // Applications & Forms assigned to this teacher (Application / Event In-charge)
     label: 'In-charge Duties',
     items: [
@@ -96,6 +94,14 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
     label: 'Communication',
     items: [
       { key: 'communication', label: 'Communication Hub', icon: <MessagesSquare className="h-4.5 w-4.5" />, permission: 'school.messages.send', badge: hubUnread > 0 ? hubUnread : undefined },
+    ],
+  })
+
+  navGroups.push({
+    label: 'My Employment',
+    items: [
+        { key: 'payroll', label: 'My Salary & Payments', icon: <Wallet className="h-4.5 w-4.5" /> },
+        { key: 'my-attendance', label: 'My Attendance', icon: <CalendarCheck className="h-4.5 w-4.5" /> },
     ],
   })
 

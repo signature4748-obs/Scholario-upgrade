@@ -38,3 +38,17 @@ CREATE INDEX "RoleFeatureOverride_schoolId_role_idx" ON "RoleFeatureOverride"("s
 
 -- AddForeignKey
 ALTER TABLE "RoleFeatureOverride" ADD CONSTRAINT "RoleFeatureOverride_schoolId_fkey" FOREIGN KEY ("schoolId") REFERENCES "School"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- This server-managed configuration must not inherit browser access.
+ALTER TABLE "RoleFeatureOverride" ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE "RoleFeatureOverride" FROM PUBLIC;
+DO $guard$
+BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'anon') THEN
+    REVOKE ALL ON TABLE "RoleFeatureOverride" FROM anon;
+  END IF;
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE ALL ON TABLE "RoleFeatureOverride" FROM authenticated;
+  END IF;
+END
+$guard$;

@@ -18,8 +18,8 @@ export const runtime = 'nodejs'
  * the correct access all along).
  *
  * AUTH: the deployment's cron secret (`Authorization: Bearer
- * $OPS_CRON_SECRET` — the same contract the ops-sync cron uses) or a
- * platform session with ops.read. Without a secret configured the
+ * $CRON_SECRET` — the same contract the ops-sync cron uses) or a
+ * platform session with ops.read. Without either secret configured the
  * endpoint accepts ONLY the platform session (fail-closed).
  *
  * PLANE: exists on both deployments; the school plane answers 200
@@ -29,8 +29,8 @@ export const runtime = 'nodejs'
  * result summary — visible in the platform operations center.
  */
 
-function json(body: unknown): Response {
-  const res = NextResponse.json(body)
+function json(body: unknown, status = 200): Response {
+  const res = NextResponse.json(body, { status })
   res.headers.set('Cache-Control', 'no-store')
   return res
 }
@@ -95,7 +95,7 @@ async function handle(req: Request): Promise<Response> {
   // JobRun observability the session path always had — every execution
   // leaves a run trail (idempotent sweeps make the double bookkeeping
   // harmless; a missing trail was the bug).
-  const secret = (process.env.OPS_CRON_SECRET ?? '').trim()
+  const secret = (process.env.CRON_SECRET ?? '').trim() || (process.env.OPS_CRON_SECRET ?? '').trim()
   if (secret) {
     const auth = req.headers.get('authorization') ?? ''
     if (auth === `Bearer ${secret}`) {
@@ -107,10 +107,14 @@ async function handle(req: Request): Promise<Response> {
         trigger: 'scheduled',
         fn: () => runReconcile(),
       })
+      // Persist a daily readiness report even if a provider sync was missed.
+      const { runHealthChecks } = await import('@/lib/ops/health')
+      await runHealthChecks()
       return json(
         outcome.status === 'success' || outcome.status === 'skipped'
           ? (outcome.result ?? { status: outcome.status })
-          : { status: 'failed', error: outcome.error },
+          : { status: 'failed' },
+        outcome.status === 'failed' ? 503 : 200,
       )
     }
   }

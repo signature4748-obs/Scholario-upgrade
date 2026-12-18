@@ -296,6 +296,7 @@ export function StudentPanel() {
         // the feature for the student role (server enforces the same).
         g.items.filter((item) =>
           (item.key !== 'bus' || hasTransport) &&
+          (item.key !== 'subscription' || me?.school?.subscription?.billingModel !== 'SCHOOL_WIDE') &&
           (!STUDENT_NAV_FEATURE_KEYS[item.key] || isFeatureEnabled(STUDENT_NAV_FEATURE_KEYS[item.key]))
         ),
         unreadNotifs,

@@ -15,8 +15,7 @@ export const runtime = 'nodejs'
  *
  * PERMISSION MODEL (all server-decided, school-scoped):
  *   · classes — only the ones this teacher is class teacher of or teaches
- *     a subject in (timetable rows carry teacherName, the same permission
- *     source as Lesson Planner / Marks Entry);
+ *     a subject in (user ID from timetable or active subject assignment);
  *   · rosters — only ACTIVE students of those classes;
  *   · guardian name/phone — visible to any teacher with an authorized
  *     class (the pre-existing server decision for this route, kept);
@@ -34,28 +33,19 @@ export async function GET() {
   return withUser(
     async (user) => {
       const schoolId = schoolScoped(user)
-      const teacherName = (user.name || '').trim().toLowerCase()
-
-      // Classes this teacher teaches a subject in (timetable rows carry
-      // teacherName — the same permission source as Lesson Planner).
+      // Only ID-bound appointments grant access. A display name is not unique.
       const ttRows = await db.timetable.findMany({
-        where: { schoolId, teacherName: { not: null } },
-        select: { classId: true, teacherName: true, subject: { select: { name: true } } },
+        where: { schoolId, teacherUserId: user.id, subjectId: { not: null } },
+        select: { classId: true, subject: { select: { name: true } } },
       })
       const subjectByClass = new Map<string, Set<string>>()
       for (const r of ttRows) {
-        if ((r.teacherName || '').trim().toLowerCase() !== teacherName) continue
         const set = subjectByClass.get(r.classId) ?? new Set<string>()
         if (r.subject?.name) set.add(r.subject.name)
         subjectByClass.set(r.classId, set)
       }
 
-      // Phase 2 — canonical CSA appointments UNION the legacy timetable
-      // fallback (mirrors getTeacherSubjectAssignments in teacher-scope.ts:
-      // CSA is the authoritative appointment record; the name-matched
-      // timetable remains as the transition fallback). A teacher with a
-      // CSA appointment sees the class directory even without timetable
-      // rows.
+      // Active subject appointments also apply before the timetable is published.
       const csaRows = await db.classSubjectAssignment.findMany({
         where: { schoolId, isActive: true, teacherUserId: user.id },
         select: { classId: true, subject: { select: { name: true } } },
@@ -338,6 +328,6 @@ export async function GET() {
         studentsByClass,
       }
     },
-    { roles: ['TEACHER'] }
+    { feature: 'people.students.read', roles: ['TEACHER'] }
   )
 }

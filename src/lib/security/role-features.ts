@@ -212,7 +212,7 @@ export const ROLE_FEATURE_CATALOG: readonly FeatureDef[] = [
   {
     key: 'subjects.manage', group: 'academics', baselineRoles: ['PRINCIPAL', 'TEACHER'],
     label: 'Subjects',
-    description: 'View and manage the subject list.',
+    description: 'Teachers can view subjects. Principals can also manage the subject list.',
   },
   {
     key: 'timetable.publish', group: 'academics', baselineRoles: ['PRINCIPAL'],
