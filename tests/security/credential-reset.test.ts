@@ -85,6 +85,13 @@ async function login(email: string, password: string): Promise<{ status: number;
 
 beforeAll(async () => {
   rootToken = await platformRootLogin()
+  // An anonymous warm-up stops at middleware. Compile the actual handler
+  // with an authenticated, read-only GET before the first provisioning POST.
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const warm = await fetch(`${BASE}/api/platform/schools`, { headers: { 'x-platform-token': rootToken } })
+    expect(warm.status).toBe(200)
+    await warm.arrayBuffer()
+  }
 
   // Provision + activate a dedicated throwaway tenant (the REAL path).
   const email = `credreset-principal-${MARKER}@provision.test`

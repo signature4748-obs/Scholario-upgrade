@@ -165,6 +165,13 @@ async function purgeSchool(schoolId: string) {
 beforeAll(async () => {
   await resetLoginBuckets([ROOT_EMAIL])
   rootToken = await platformRootLogin()
+  // An anonymous warm-up stops at middleware. Compile the actual handler
+  // with an authenticated, read-only GET before the first provisioning POST.
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    const warm = await fetch(`${BASE}/api/platform/schools`, { headers: { 'x-platform-token': rootToken } })
+    expect(warm.status).toBe(200)
+    await warm.arrayBuffer()
+  }
 }, 60_000)
 
 afterAll(async () => {

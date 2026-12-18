@@ -131,7 +131,14 @@ async function purgeSchool(schoolId: string) {
 
 const created: string[] = []
 
-beforeAll(async () => {}, 60_000)
+beforeAll(async () => {
+  // The management and onboarding suites share the seeded root, and the
+  // live server retains its 60-second mutation bucket across test files.
+  // Start this batch in its own window without disabling any rate limits.
+  if (process.env.GITHUB_ACTIONS === 'true') {
+    await new Promise(resolve => setTimeout(resolve, 61_000))
+  }
+}, 75_000)
 
 afterAll(async () => {
   for (const id of created) await purgeSchool(id).catch(() => {})
