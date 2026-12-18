@@ -1,5 +1,7 @@
 'use client'
 
+import { SchoolDashboard } from '@/components/shell/app-shell/school-mode'
+
 import { useMemo, useState, useEffect } from 'react'
 import {
   LayoutDashboard, User, CalendarDays, CalendarCheck, Award,
@@ -328,7 +330,7 @@ export function StudentPanel() {
       roleLabel={me?.student?.classLabel ? `Student · ${me.student.classLabel}` : student ? `Student · ${student.className}-${student.section}` : 'Student'}
     >
       {active === 'dashboard' ? (
-        <StudentDashboard onNavigate={navigate} />
+        <SchoolDashboard><StudentDashboard onNavigate={navigate} /></SchoolDashboard>
       ) : active === 'profile' ? (
         <ProfileModule onNavigate={navigate} />
       ) : active === 'learning' ? (

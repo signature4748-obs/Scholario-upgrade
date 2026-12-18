@@ -1,5 +1,7 @@
 'use client'
 
+import { SchoolDashboard } from '@/components/shell/app-shell/school-mode'
+
 import { useState, useMemo, useEffect } from 'react'
 import {
   LayoutDashboard, UserPlus, GraduationCap, School, CalendarCheck, IndianRupee,
@@ -305,7 +307,7 @@ export function PrincipalPanel() {
       {isStudentModule ? (
         <StudentsClassesModule initialTab={initialTab} />
       ) : active === 'dashboard' || (demoOnly && !isDemo) ? (
-        <PrincipalDashboard onNavigate={setActive} />
+        <SchoolDashboard><PrincipalDashboard onNavigate={setActive} /></SchoolDashboard>
       ) : active === 'fees' ? (
         // Fees receives cross-module navigation so the Fee Structure editor
         // can deep-link to the Examination module ("Go to Examinations" —
