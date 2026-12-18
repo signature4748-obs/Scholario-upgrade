@@ -274,7 +274,9 @@ jobs:
       #     pressure. The runner has the headroom — take it.
       - name: Start dev server and wait for readiness
         env:
-          DEV_OLD_SPACE_MB: "4096"
+          # Full role-control suite compiles additional live routes. Keep the
+          # worker below Next's restart threshold during non-retryable writes.
+          DEV_OLD_SPACE_MB: "6144"
         run: |
           # DEV-SERVER SUPERVISOR (2026-10-12, third-flake root cause): the
           # live suites grew the dev-server heap until Next.js dev's own

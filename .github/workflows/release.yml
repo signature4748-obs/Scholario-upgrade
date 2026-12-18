@@ -280,7 +280,9 @@ jobs:
           # 1700MB (sandbox-tuned); the 16GB runner has the headroom — the
           # CI run-2 crash-window post-mortem (in-flight ECONNRESET on a
           # cold compile → ~30s ECONNREFUSED) says take it.
-          DEV_OLD_SPACE_MB: "4096"
+          # Full role-control suite compiles additional live routes. Keep the
+          # worker below Next's restart threshold during non-retryable writes.
+          DEV_OLD_SPACE_MB: "6144"
         run: |
           # DEV-SERVER SUPERVISOR (2026-10-12, same third-flake fix as
           # ci.yml): Next.js dev's memory guard exits BY DESIGN for a
