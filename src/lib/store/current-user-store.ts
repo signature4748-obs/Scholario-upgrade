@@ -55,6 +55,7 @@ export interface MeUser {
     address?: string | null
   } | null
   school?: {
+    subscription?: { billingModel?: string | null } | null
     id: string
     name: string
     slug: string

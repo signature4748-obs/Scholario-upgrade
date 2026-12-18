@@ -77,6 +77,7 @@ import { newRequestId } from '@/lib/security/errors'
 import { emailSchema } from '@/lib/security/validation'
 import { renderTemplate } from './templates'
 import { gmailSmtpConfig, gmailSmtpConfigured, createNodemailerSendMail, gmailSmtpAttempt } from './providers/gmail-smtp'
+import { bridgeKey, relayMail } from './bridge'
 import { resendAttempt } from './providers/resend'
 import { formatProviderError } from './provider-errors'
 import type {
@@ -141,6 +142,9 @@ function resendApiKey(): string | null {
 export function resolveProvider(): ResolvedProvider {
   const requested = (process.env.EMAIL_PROVIDER ?? '').trim().toLowerCase()
   const production = isProductionDatabase() // live read, never memoized
+  if ((!requested || requested === 'auto') && bridgeKey('platform')) {
+    return { id: 'gmail-smtp', selection: 'auto', configured: true }
+  }
   if (requested && requested !== 'auto') {
     if (requested === 'resend') {
       if (resendApiKey() === null) {
@@ -696,6 +700,22 @@ async function sendEmailInner(input: EmailInput, options: SendEmailOptions, prov
     return deliverViaResend(input, to, rendered, upserted.deliveryId, maxAttempts)
   }
   if (provider.id === 'gmail-smtp') {
+    const key = bridgeKey('platform')
+    if (key && provider.selection === 'auto') {
+      const deliveryId = upserted.deliveryId
+      if (!deliveryId) return { status: 'failed', transport: 'gmail-smtp', attempts: 0 }
+      try {
+        await relayMail(key, deliveryId, to, input.template, rendered)
+        return { status: 'queued', transport: 'gmail-smtp', attempts: 1, deliveryId }
+      } catch {
+        // Never overwrite an already accepted message or a claim still in flight.
+        await db.emailDelivery.updateMany({
+          where: { id: deliveryId, status: 'PENDING', attempts: 0 },
+          data: { status: 'FAILED', lastError: 'Gmail handoff unavailable' },
+        })
+        return { status: 'failed', transport: 'gmail-smtp', attempts: 1, deliveryId }
+      }
+    }
     return deliverViaGmailSmtp(input, to, rendered, upserted.deliveryId, maxAttempts)
   }
   return deliverViaDevLog(input, to, rendered, upserted.deliveryId)

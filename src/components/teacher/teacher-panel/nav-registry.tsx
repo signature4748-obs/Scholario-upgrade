@@ -2,7 +2,7 @@
 
 import {
   LayoutDashboard, CalendarCheck, BookMarked,
-  FileText, Users, BarChart3, TrendingUp, Wallet, ClipboardList, Settings,
+  FileText, Users, TrendingUp, Wallet, ClipboardList, Settings,
   CalendarDays, MessagesSquare, School,
 } from 'lucide-react'
 import type { NavGroup } from '@/components/shell/app-shell'
@@ -36,7 +36,6 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
         items: [
           { key: 'profile', label: 'My Profile & Record', icon: <Users className="h-4.5 w-4.5" /> },
           { key: 'payroll', label: 'Payroll & Salary Slips', icon: <FileText className="h-4.5 w-4.5" /> },
-          { key: 'fee-management', label: 'My Fee Collections', icon: <BarChart3 className="h-4.5 w-4.5" /> },
         ],
       },
     ]
@@ -58,7 +57,7 @@ export function buildTeacherNavGroups({ isRelieved, classTeacherOf, hubUnread = 
         { key: 'attendance', label: 'Class Attendance', icon: <CalendarCheck className="h-4.5 w-4.5" />, permission: 'school.students.read' },
         { key: 'lesson-planner', label: 'Lesson Planner', icon: <BookMarked className="h-4.5 w-4.5" />, permission: 'school.students.read' },
         { key: 'marks', label: 'Marks Entry', icon: <FileText className="h-4.5 w-4.5" />, permission: 'exams.marks.read' },
-        { key: 'students', label: 'Student Directory', icon: <Users className="h-4.5 w-4.5" />, permission: 'school.students.read' },
+        { key: 'students', label: 'My Students', icon: <Users className="h-4.5 w-4.5" />, permission: 'school.students.read' },
         // Growth lives with teaching scope — every teacher awards points to
         // the students they teach (spec §13); the module is NOT
         // class-teacher-gated.

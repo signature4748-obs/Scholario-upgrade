@@ -53,7 +53,6 @@ const TEACHER_MODULE_KEYS = [
   'dashboard', 'payroll', 'my-attendance', 'my-timetable', 'attendance',
   'lesson-planner', 'marks', 'students', 'app-reviews', 'growth',
   'class-hub', 'fee-collection', 'settings', 'communication', 'profile',
-  'fee-management',
 ] as const
 
 /** Compatibility redirect: the retired 'analytics' module → Student Growth
@@ -72,13 +71,12 @@ function normalizeModuleKey(key: string): string {
  *  explicit ?module= deep-link always wins over the memory. */
 const MODULE_MEMORY_KEY = 'scholario-teacher-module'
 
-/** Relieved staff see ONLY the restricted set (Profile / Payroll / Fee
- *  collections). The same filter that builds their sidebar also validates
+/** Relieved staff see ONLY the restricted set (Profile / Payroll). The same filter that builds their sidebar also validates
  *  deep-links and the module memory — a relieved teacher can no longer
  *  hand-craft `?module=marks` past the restricted banner. Server APIs
  *  re-check authorization on every call regardless; this is the UI half
  *  of the promise the banner makes. */
-const RELIEVED_MODULE_KEYS: readonly string[] = ['profile', 'payroll', 'fee-management']
+const RELIEVED_MODULE_KEYS: readonly string[] = ['profile', 'payroll']
 
 function allowedModuleKey(key: string, isRelieved: boolean): string | null {
   const normalized = normalizeModuleKey(key)
@@ -235,8 +233,8 @@ export function TeacherPanel() {
           honest empty states. */}
       {active === 'payroll' && <MySalaryModule />}
 
-      {/* Relieved staff views (profile / fee-management) */}
-      {(active === 'profile' || active === 'fee-management') &&
+      {/* Relieved staff views (profile) */}
+      {active === 'profile' &&
         (currentTeacher ? (
           <RelievedViews active={active} currentTeacher={currentTeacher} isRelieved={isRelieved} />
         ) : (
@@ -244,7 +242,7 @@ export function TeacherPanel() {
         ))}
 
       {/* Module Content */}
-      {active !== 'profile' && active !== 'payroll' && active !== 'fee-management' && (
+      {active !== 'profile' && active !== 'payroll' && (
         <ModuleRouter active={active} onNavigate={setActive} />
       )}
 

@@ -68,7 +68,7 @@ async function getStudentContext(user: { id: string; schoolId: string | null }) 
     include: { student: { include: { class: { select: { name: true, section: true } } } } },
   })
   const student = row?.student
-  if (!student) return null
+  if (!student || !user.schoolId || student.schoolId !== user.schoolId) return null
   // The class name may already carry the section ("Grade 9 - A") — never
   // render it twice.
   const cls = student.class
